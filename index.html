@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>File Encryptor - College Project</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+
+    <style>
+        /* --- GLOBAL --- */
+        body { 
+            margin: 0; 
+            overflow-x: hidden; 
+            background-color: #030712; 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: #e2e8f0;
+            min-height: 100vh;
+        }
+        
+        #bg-canvas {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100vw; height: 100vh;
+            z-index: 0;
+        }
+
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(139, 92, 246, 0.3);
+            box-shadow: 0 0 30px rgba(139, 92, 246, 0.15), inset 0 0 20px rgba(0, 255, 255, 0.05);
+            position: relative;
+            z-index: 10;
+        }
+
+        .cyber-input {
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid rgba(71, 85, 105, 0.8);
+            transition: all 0.3s ease;
+        }
+        .cyber-input:focus {
+            border-color: #8b5cf6;
+            box-shadow: 0 0 10px rgba(139, 92, 246, 0.3);
+        }
+
+        /* NEW: Error Blinking Animation for wrong key */
+        @keyframes blinkRed {
+            0%, 100% { border-color: #ef4444; box-shadow: 0 0 15px rgba(239, 68, 68, 0.6); }
+            50% { border-color: rgba(71, 85, 105, 0.8); box-shadow: none; }
+        }
+        .error-blink {
+            animation: blinkRed 0.4s ease-in-out 3;
+            border-color: #ef4444 !important;
+            color: #fca5a5 !important;
+        }
+
+        .btn-cyber {
+            transition: all 0.2s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        .btn-cyber:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 0 15px rgba(6, 182, 212, 0.5);
+        }
+        .btn-cyber:active {
+            transform: translateY(1px);
+        }
+
+        /* --- STRENGTH BAR --- */
+        .strength-bar { display: flex; gap: 4px; margin-top: 8px; }
+        .strength-seg { flex: 1; height: 3px; background: rgba(255,255,255,0.08); border-radius: 2px; transition: background 0.3s; }
+        .strength-seg.filled { background: #a855f7; }
+        .strength-seg.filled.strong { background: #00ffc8; }
+
+        /* --- AUTH MODAL --- */
+        :root {
+            --bg: #080c14;
+            --surface: rgba(10,18,35,0.85);
+            --border: rgba(0,255,200,0.12);
+            --accent-cyan: #00ffc8;
+            --accent-purple: #a855f7;
+            --accent-pink: #ec4899;
+            --text: #e2f0ff;
+            --muted: #5a7089;
+            --mono: 'Share Tech Mono', monospace;
+            --sans: 'Syne', sans-serif;
+        }
+
+        #auth-modal {
+            background: var(--bg); color: var(--text); font-family: var(--sans);
+            opacity: 0; visibility: hidden; transition: opacity 0.4s ease, visibility 0.4s ease;
+            overflow-y: auto; overflow-x: hidden;
+        }
+        #auth-modal.active { opacity: 1; visibility: visible; }
+        #starfield { position: absolute; inset: 0; z-index: 0; will-change: transform; transition: transform 0.12s ease-out; }
+        .hex-bg {
+            position: absolute; inset: -60px; z-index: 0; opacity: 0.03;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100'%3E%3Cpath d='M28 66L0 50V16L28 0l28 16v34L28 66zM28 100L0 84V50l28-16 28 16v34L28 100z' fill='none' stroke='%2300ffc8' stroke-width='1'/%3E%3C/svg%3E");
+            background-size: 56px 100px; will-change: transform; transition: transform 0.1s ease-out;
+        }
+
+        .particle { position: absolute; border-radius: 50%; background: var(--accent-cyan); animation: drift linear infinite; opacity: 0; z-index: 0; }
+        @keyframes drift {
+            0%   { transform: translateY(100vh) translateX(0); opacity: 0; }
+            10%  { opacity: 0.6; }
+            90%  { opacity: 0.3; }
+            100% { transform: translateY(-10vh) translateX(var(--dx)); opacity: 0; }
+        }
+
+        .auth-page { position: relative; z-index: 1; min-height: 100vh; display: grid; grid-template-columns: 1fr 1fr; }
+        .hero { display: flex; flex-direction: column; justify-content: center; padding: 6rem 4rem 6rem 6rem; position: relative; }
+        .hero::after { content: ''; position: absolute; right: 0; top: 15%; bottom: 15%; width: 1px; background: linear-gradient(to bottom, transparent, var(--accent-cyan), transparent); opacity: 0.3; }
+        .logo-row { display: flex; align-items: center; gap: 12px; margin-bottom: 3.5rem; }
+        .logo-icon { width: 42px; height: 42px; border: 1.5px solid var(--accent-cyan); border-radius: 8px; display: grid; place-items: center; font-size: 20px; box-shadow: 0 0 18px rgba(0,255,200,0.25); animation: pulse-glow 3s ease-in-out infinite; }
+        @keyframes pulse-glow { 0%,100% { box-shadow: 0 0 18px rgba(0,255,200,0.25); } 50% { box-shadow: 0 0 35px rgba(0,255,200,0.5); } }
+        .logo-name { font-family: var(--sans); font-weight: 800; font-size: 1.1rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent-cyan); }
+        .hero-tag { font-family: var(--mono); font-size: 0.72rem; color: var(--accent-cyan); letter-spacing: 0.2em; text-transform: uppercase; margin-bottom: 1.2rem; display: flex; align-items: center; gap: 8px; }
+        .hero-tag::before { content: ''; width: 24px; height: 1px; background: var(--accent-cyan); }
+        .hero-headline { font-size: clamp(2.6rem, 4vw, 3.8rem); font-weight: 800; line-height: 1.05; margin-bottom: 1.8rem; }
+        .hero-headline .line-accent { display: block; background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+        .hero-sub { font-size: 1rem; color: var(--muted); line-height: 1.75; max-width: 400px; margin-bottom: 3rem; }
+        .features { display: flex; flex-direction: column; gap: 14px; }
+        .feat { display: flex; align-items: center; gap: 12px; font-family: var(--mono); font-size: 0.78rem; color: #7fa8cc; }
+        .feat-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-cyan); flex-shrink: 0; box-shadow: 0 0 8px var(--accent-cyan); }
+        .hero-bg-text { position: absolute; bottom: -1rem; left: -0.5rem; font-size: clamp(7rem, 14vw, 13rem); font-weight: 800; color: rgba(0,255,200,0.025); line-height: 1; pointer-events: none; user-select: none; letter-spacing: -0.03em; }
+
+        .auth-panel { display: flex; align-items: center; justify-content: center; padding: 4rem 5rem 4rem 4rem; }
+        .auth-card { width: 100%; max-width: 420px; background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 2.5rem; backdrop-filter: blur(24px); box-shadow: 0 0 60px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.04); position: relative; overflow: hidden; }
+        .tabs { display: flex; background: rgba(0,0,0,0.3); border-radius: 10px; padding: 4px; margin-bottom: 2rem; position: relative; }
+        .tab-slider { position: absolute; top: 4px; bottom: 4px; width: calc(50% - 4px); background: linear-gradient(135deg, var(--accent-cyan), #00b8a9); border-radius: 7px; transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+        .tabs.sign-up .tab-slider { transform: translateX(calc(100% + 8px)); background: linear-gradient(135deg, var(--accent-purple), var(--accent-pink)); }
+        .tab-btn { flex: 1; padding: 10px; background: none; border: none; color: var(--muted); font-family: var(--sans); font-weight: 700; font-size: 0.82rem; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; position: relative; z-index: 1; transition: color 0.3s; }
+        .tab-btn.active { color: #000; }
+        .form-section { display: none; }
+        .form-section.active { display: block; }
+        .form-title { font-size: 1.3rem; font-weight: 700; margin-bottom: 0.3rem; }
+        .form-subtitle { font-size: 0.78rem; color: var(--muted); font-family: var(--mono); margin-bottom: 1.8rem; }
+        .field { margin-bottom: 1.1rem; }
+        .field label { display: block; font-family: var(--mono); font-size: 0.68rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+        .field-wrap { position: relative; }
+        .field-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); font-size: 0.9rem; opacity: 0.5; pointer-events: none; }
+        .field input { width: 100%; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.07); border-radius: 10px; padding: 12px 14px 12px 40px; color: var(--text); font-family: var(--mono); font-size: 0.85rem; outline: none; transition: border-color 0.25s, box-shadow 0.25s; }
+        .field input::placeholder { color: rgba(255,255,255,0.18); }
+        .field input:focus { border-color: var(--accent-cyan); box-shadow: 0 0 0 3px rgba(0,255,200,0.1); }
+        .form-section.signup-form .field input:focus { border-color: var(--accent-purple); box-shadow: 0 0 0 3px rgba(168,85,247,0.12); }
+        
+        .btn-primary { width: 100%; padding: 13px; border: none; border-radius: 10px; font-family: var(--sans); font-weight: 700; font-size: 0.88rem; letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; margin-top: 0.5rem; position: relative; overflow: hidden; transition: transform 0.2s, box-shadow 0.2s; }
+        .btn-signin { background: linear-gradient(135deg, var(--accent-cyan), #00a08a); color: #000; box-shadow: 0 4px 24px rgba(0,255,200,0.25); }
+        .btn-signup { background: linear-gradient(135deg, var(--accent-purple), var(--accent-pink)); color: #fff; box-shadow: 0 4px 24px rgba(168,85,247,0.25); }
+        .divider { display: flex; align-items: center; gap: 12px; margin: 1.4rem 0; font-family: var(--mono); font-size: 0.7rem; color: var(--muted); }
+        .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: rgba(255,255,255,0.07); }
+        .oauth-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .btn-oauth { padding: 10px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 9px; color: var(--text); font-family: var(--mono); font-size: 0.75rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: background 0.2s, border-color 0.2s; }
+        .auth-footer { text-align: center; margin-top: 1.5rem; font-size: 0.75rem; color: var(--muted); font-family: var(--mono); }
+        .auth-footer a { color: var(--accent-cyan); text-decoration: none; cursor: pointer; }
+
+        .history-scroll::-webkit-scrollbar { width: 6px; }
+        .history-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); border-radius: 4px; }
+        .history-scroll::-webkit-scrollbar-thumb { background: rgba(139, 92, 246, 0.5); border-radius: 4px; }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center p-4">
+
+    <div class="fixed top-6 right-6 z-20">
+        <button onclick="toggleAuthModal()" class="px-6 py-2.5 bg-slate-900/80 hover:bg-slate-800 border border-cyan-500/50 hover:border-cyan-400 rounded-lg text-cyan-400 font-mono text-sm tracking-wider transition-all backdrop-blur-md shadow-[0_0_15px_rgba(6,182,212,0.2)] hover:shadow-[0_0_20px_rgba(6,182,212,0.4)] flex items-center gap-2 group">
+            <span class="group-hover:animate-pulse">👤</span> LOGIN / SIGNUP
+        </button>
+    </div>
+
+    <canvas id="bg-canvas"></canvas>
+
+    <div class="w-full max-w-3xl flex flex-col gap-6 relative z-10 my-10">
+        
+        <div class="glass-panel w-full rounded-2xl p-8 space-y-6">
+            <h1 class="text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-500 text-center mb-6 tracking-wide drop-shadow-lg">
+                File Encryptor & Decryptor
+            </h1>
+            
+            <div class="space-y-2">
+                <label class="text-sm font-semibold text-purple-300 tracking-wider uppercase">Upload File</label>
+                <div class="relative w-full cyber-input rounded-lg p-6 text-center hover:border-purple-400 transition-colors cursor-pointer group overflow-hidden" onclick="document.getElementById('fileInput').click()">
+                    <input type="file" id="fileInput" class="hidden" onchange="simulateFileLoad()" />
+                    <span id="fileNameDisplay" class="text-cyan-300 font-mono group-hover:text-purple-300 transition-colors">📁 Click to browse nodes...</span>
+                    <div id="fileLoaderBar" class="absolute bottom-0 left-0 h-1 bg-gradient-to-r from-cyan-400 to-purple-500 w-0 transition-all duration-300 ease-out"></div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="space-y-2">
+                    <label class="text-sm font-semibold text-purple-300 tracking-wider uppercase">Encryption Algorithm</label>
+                    <select id="algorithm" class="w-full cyber-input rounded-lg p-3 text-white outline-none">
+                        <option value="AES">AES-256</option>
+                        <option value="DES">Triple DES</option>
+                    </select>
+                </div>
+                
+                <div class="space-y-2">
+                    <label class="text-sm font-semibold text-purple-300 tracking-wider uppercase">Encryption Key</label>
+                    <div class="flex space-x-2">
+                        <input type="password" id="secretKey" class="w-full cyber-input rounded-lg p-3 text-white outline-none font-mono" placeholder="Enter key..." oninput="updateEncryptorKeyStrength(this)" />
+                        <button onclick="generateKey()" class="bg-purple-600 hover:bg-purple-500 text-white px-4 rounded-lg font-bold transition-colors shadow-[0_0_10px_rgba(139,92,246,0.4)]" title="Auto Generate Key">
+                            ⚡
+                        </button>
+                    </div>
+                    <div class="strength-bar" id="enc-strength-bar">
+                        <div class="strength-seg" id="es1"></div>
+                        <div class="strength-seg" id="es2"></div>
+                        <div class="strength-seg" id="es3"></div>
+                        <div class="strength-seg" id="es4"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex space-x-4 pt-4">
+                <button onclick="processFile('encrypt')" class="btn-cyber flex-1 bg-gradient-to-r from-cyan-600 to-blue-600 text-white font-bold py-3 rounded-lg border border-cyan-400/50">
+                    🔒 ENCRYPT
+                </button>
+                <button onclick="processFile('decrypt')" class="btn-cyber flex-1 bg-gradient-to-r from-purple-600 to-pink-600 text-white font-bold py-3 rounded-lg border border-purple-400/50">
+                    🔓 DECRYPT
+                </button>
+            </div>
+
+            <div class="space-y-2 pt-4 border-t border-slate-700/50">
+                <label class="text-xs font-semibold text-slate-400 uppercase tracking-widest">System Status</label>
+                <input type="text" id="statusOutput" class="w-full bg-slate-900/80 border border-slate-700 rounded-lg p-3 text-cyan-400 outline-none shadow-inner text-center font-mono text-sm" readonly value="System initialized. Awaiting parameters." />
+            </div>
+        </div>
+
+        <div class="glass-panel w-full rounded-2xl p-6 h-48 flex flex-col">
+            <h2 class="text-sm font-semibold text-cyan-300 tracking-wider uppercase border-b border-cyan-500/30 pb-2 mb-3">
+                🗄️ History 
+            </h2>
+            <ul id="historyList" class="space-y-2 font-mono text-xs text-slate-300 overflow-y-auto history-scroll flex-1 pr-2">
+                </ul>
+        </div>
+
+    </div>
+
+    <div id="auth-modal" class="fixed inset-0 z-50">
+        <canvas id="starfield"></canvas>
+        <div class="hex-bg"></div>
+        <div id="particles-container"></div>
+        <button onclick="toggleAuthModal()" class="absolute top-6 right-6 z-50 px-4 py-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 border border-red-500/30 rounded font-mono text-sm transition-colors cursor-pointer backdrop-blur-sm">
+            ✕ RETURN TO ENCRYPTOR
+        </button>
+
+        <div class="auth-page">
+            <section class="hero hidden md:flex">
+                <div class="hero-bg-text">VAULT</div>
+                <div class="logo-row">
+                    <div class="logo-icon">🔐</div>
+                    <span class="logo-name">CipherVault</span>
+                </div>
+                <div class="hero-tag">Professional encryption platform</div>
+                <h1 class="hero-headline">Your data.<br><span class="line-accent">Unbreakable.</span></h1>
+                <p class="hero-sub">AES-256 end-to-end file encryption in the browser. Zero-knowledge architecture — your keys never leave your device.</p>
+                <div class="features">
+                    <div class="feat"><div class="feat-dot"></div>AES-256 · Triple DES cipher suite</div>
+                    <div class="feat"><div class="feat-dot"></div>Client-side only — files never touch our servers</div>
+                    <div class="feat"><div class="feat-dot"></div>Batch encrypt entire directories in seconds</div>
+                    <div class="feat"><div class="feat-dot"></div>Encrypted key vault with biometric unlock</div>
+                </div>
+            </section>
+
+            <section class="auth-panel">
+                <div class="auth-card">
+                    <div class="tabs" id="tabs">
+                        <div class="tab-slider"></div>
+                        <button class="tab-btn active" id="tab-signin" onclick="switchTab('signin')">Sign In</button>
+                        <button class="tab-btn" id="tab-signup" onclick="switchTab('signup')">Sign Up</button>
+                    </div>
+
+                    <div class="form-section signin-form active" id="form-signin">
+                        <div class="form-title">Welcome back</div>
+                        <div class="form-subtitle">// access your encrypted vault</div>
+                        <div class="field">
+                            <label>Email</label>
+                            <div class="field-wrap"><span class="field-icon">✉️</span><input type="email" placeholder="user@domain.edu" /></div>
+                        </div>
+                        <div class="field">
+                            <label>Master Password</label>
+                            <div class="field-wrap"><span class="field-icon">🔑</span><input type="password" placeholder="••••••••••••" /></div>
+                        </div>
+                        <button class="btn-primary btn-signin" onclick="btnPulse(this)">🔓 Unlock Vault</button>
+                        <div class="divider">or continue with</div>
+                        <div class="oauth-row">
+                            <button class="btn-oauth">Google</button>
+                            <button class="btn-oauth">GitHub</button>
+                        </div>
+                    </div>
+
+                    <div class="form-section signup-form" id="form-signup">
+                        <div class="form-title">Create account</div>
+                        <div class="form-subtitle">// initialize your secure vault</div>
+                        <div class="field">
+                            <label>Display Name</label>
+                            <div class="field-wrap"><span class="field-icon">👤</span><input type="text" placeholder="Full Name" /></div>
+                        </div>
+                        <div class="field">
+                            <label>Email</label>
+                            <div class="field-wrap"><span class="field-icon">✉️</span><input type="email" placeholder="user@domain.edu" /></div>
+                        </div>
+                        <div class="field">
+                            <label>Master Password</label>
+                            <div class="field-wrap"><span class="field-icon">🔑</span><input type="password" placeholder="Min. 16 characters" oninput="updateStrength(this, 's')" /></div>
+                            <div class="strength-bar">
+                                <div class="strength-seg" id="s1"></div><div class="strength-seg" id="s2"></div>
+                                <div class="strength-seg" id="s3"></div><div class="strength-seg" id="s4"></div>
+                            </div>
+                        </div>
+                        <button class="btn-primary btn-signup" onclick="btnPulse(this)">🚀 Initialize Vault</button>
+                    </div>
+                    <div class="auth-footer" id="auth-footer">No account? <a onclick="switchTab('signup')">Create one →</a></div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. CORE ENCRYPTOR LOGIC ---
+        let currentFile = null;
+
+        window.onload = function() {
+            loadHistory();
+        };
+
+        function simulateFileLoad() {
+            const fileInput = document.getElementById('fileInput');
+            const loader = document.getElementById('fileLoaderBar');
+            const display = document.getElementById('fileNameDisplay');
+            
+            if (fileInput.files.length > 0) {
+                loader.style.width = '0%';
+                display.innerText = "Reading data stream...";
+                display.classList.add('animate-pulse');
+
+                setTimeout(() => { loader.style.width = '30%'; }, 150);
+                setTimeout(() => { loader.style.width = '70%'; }, 450);
+                setTimeout(() => { 
+                    loader.style.width = '100%'; 
+                    display.classList.remove('animate-pulse');
+                    currentFile = fileInput.files[0];
+                    display.innerText = "Data Loaded: " + currentFile.name;
+                    document.getElementById('statusOutput').value = "File mapped to memory. Ready to process.";
+                    
+                    setTimeout(() => { loader.style.width = '0%'; }, 1000);
+                }, 800);
+            }
+        }
+
+        function updateEncryptorKeyStrength(input) {
+            updateStrength(input, 'es');
+            // Remove error styling if user starts typing a new key
+            input.classList.remove('error-blink');
+        }
+
+        function generateKey() {
+            const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()";
+            let key = "";
+            for (let i = 0; i < 24; i++) key += chars.charAt(Math.floor(Math.random() * chars.length));
+            
+            const keyInput = document.getElementById('secretKey');
+            keyInput.type = "text"; keyInput.value = key;
+            keyInput.classList.remove('error-blink');
+            updateEncryptorKeyStrength(keyInput);
+            
+            document.getElementById('statusOutput').value = "Secure 24-char key generated. SAVE THIS KEY!";
+            setTimeout(() => { keyInput.type = "password"; }, 5000);
+        }
+
+        function logHistory(action, filename, status) {
+            const historyList = document.getElementById('historyList');
+            const time = new Date().toLocaleTimeString();
+            
+            const li = document.createElement('li');
+            const statusColor = status === 'Success' ? 'text-green-400' : 'text-red-400';
+            li.innerHTML = `<span class="text-cyan-500/70">[${time}]</span> <span class="text-purple-400">${action}</span> <span class="text-slate-400">-></span> ${filename} [<span class="${statusColor}">${status}</span>]`;
+            historyList.prepend(li);
+            
+            let history = JSON.parse(localStorage.getItem('cipherHistory') || '[]');
+            history.unshift({ time, action, filename, status });
+            if(history.length > 30) history.pop(); 
+            localStorage.setItem('cipherHistory', JSON.stringify(history));
+        }
+
+        function loadHistory() {
+            const historyList = document.getElementById('historyList');
+            let history = JSON.parse(localStorage.getItem('cipherHistory') || '[]');
+            history.forEach(item => {
+                const li = document.createElement('li');
+                const statusColor = item.status === 'Success' ? 'text-green-400' : 'text-red-400';
+                li.innerHTML = `<span class="text-cyan-500/70">[${item.time}]</span> <span class="text-purple-400">${item.action}</span> <span class="text-slate-400">-></span> ${item.filename} [<span class="${statusColor}">${item.status}</span>]`;
+                historyList.appendChild(li);
+            });
+        }
+
+        function processFile(action) {
+            const keyInput = document.getElementById('secretKey');
+            const key = keyInput.value;
+            const alg = document.getElementById('algorithm').value;
+            const statusBox = document.getElementById('statusOutput');
+
+            if (!currentFile) return alert("Please select a file first!");
+            if (!key) return alert("Please enter or generate an encryption key!");
+
+            statusBox.value = "Processing matrix... Please wait.";
+            const reader = new FileReader();
+
+            if (action === 'encrypt') {
+                reader.onload = function(e) {
+                    try {
+                        const fileData = e.target.result;
+                        let encryptedData = '';
+                        if (alg === 'AES') encryptedData = CryptoJS.AES.encrypt(fileData, key).toString();
+                        if (alg === 'DES') encryptedData = CryptoJS.TripleDES.encrypt(fileData, key).toString();
+
+                        const blob = new Blob([encryptedData], { type: 'text/plain' });
+                        const link = document.createElement('a');
+                        link.href = URL.createObjectURL(blob);
+                        link.download = "SECURE_" + currentFile.name + ".enc";
+                        link.click();
+                        
+                        statusBox.value = "Success: Payload encrypted and exported. System restarting...";
+                        logHistory('ENCRYPT', currentFile.name, 'Success');
+                        
+                        setTimeout(() => { location.reload(); }, 2500);
+                        
+                    } catch (error) { 
+                        statusBox.value = "CRITICAL ERROR during encryption.";
+                        logHistory('ENCRYPT', currentFile.name, 'Failed');
+                    }
+                };
+                reader.readAsDataURL(currentFile);
+            } 
+            else if (action === 'decrypt') {
+                if (!currentFile.name.endsWith('.enc')) {
+                    alert("Target must be a .enc file.");
+                    return;
+                }
+                reader.onload = function(e) {
+                    try {
+                        const encryptedText = e.target.result;
+                        let decryptedData = '';
+                        if (alg === 'AES') decryptedData = CryptoJS.AES.decrypt(encryptedText, key).toString(CryptoJS.enc.Utf8);
+                        if (alg === 'DES') decryptedData = CryptoJS.TripleDES.decrypt(encryptedText, key).toString(CryptoJS.enc.Utf8);
+                        
+                        if (!decryptedData) throw new Error("Invalid key.");
+
+                        const link = document.createElement('a');
+                        link.href = decryptedData; 
+                        link.download = "RESTORED_" + currentFile.name.replace('.enc', '').replace('SECURE_', '');
+                        link.click();
+                        
+                        statusBox.value = "Success: Data structure restored. System restarting...";
+                        logHistory('DECRYPT', currentFile.name, 'Success');
+
+                        setTimeout(() => { location.reload(); }, 2500);
+
+                    } catch (error) { 
+                        statusBox.value = "ACCESS DENIED: Invalid key or algorithm."; 
+                        logHistory('DECRYPT', currentFile.name, 'Failed');
+                        
+                        // Trigger the red blink animation
+                        keyInput.classList.remove('error-blink'); // reset if already animating
+                        void keyInput.offsetWidth; // trigger reflow to restart animation
+                        keyInput.classList.add('error-blink');
+                        
+                        setTimeout(() => keyInput.classList.remove('error-blink'), 1500);
+                    }
+                };
+                reader.readAsText(currentFile);
+            }
+        }
+
+        // --- 2. THREE.JS 3D BACKGROUND ---
+        const bgCanvas = document.getElementById('bg-canvas');
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x030712, 0.002);
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.z = 30;
+        const renderer = new THREE.WebGLRenderer({ canvas: bgCanvas, antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        const coreGeo = new THREE.IcosahedronGeometry(8, 1);
+        const coreMat = new THREE.MeshBasicMaterial({ color: 0x8b5cf6, wireframe: true, transparent: true, opacity: 0.3 });
+        const core = new THREE.Mesh(coreGeo, coreMat);
+        scene.add(core);
+
+        const innerGeo = new THREE.IcosahedronGeometry(5, 0);
+        const innerMat = new THREE.MeshBasicMaterial({ color: 0x06b6d4, wireframe: true, transparent: true, opacity: 0.5 });
+        const innerCore = new THREE.Mesh(innerGeo, innerMat);
+        scene.add(innerCore);
+
+        const particlesGeo = new THREE.BufferGeometry();
+        const particlesCount = 700;
+        const posArray = new Float32Array(particlesCount * 3);
+        for(let i = 0; i < particlesCount * 3; i++) { posArray[i] = (Math.random() - 0.5) * 100; }
+        particlesGeo.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+        const particlesMat = new THREE.PointsMaterial({ size: 0.15, color: 0x06b6d4, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending });
+        const particlesMesh = new THREE.Points(particlesGeo, particlesMat);
+        scene.add(particlesMesh);
+
+        let mouseX = 0, mouseY = 0;
+        document.addEventListener('mousemove', (event) => {
+            mouseX = (event.clientX / window.innerWidth) - 0.5;
+            mouseY = (event.clientY / window.innerHeight) - 0.5;
+        });
+
+        const clock = new THREE.Clock();
+        function animateThreeJS() {
+            requestAnimationFrame(animateThreeJS);
+            const elapsedTime = clock.getElapsedTime();
+            core.rotation.y += 0.002; core.rotation.x += 0.001;
+            innerCore.rotation.y -= 0.003; innerCore.rotation.z -= 0.002;
+            particlesMesh.rotation.y = elapsedTime * 0.05;
+            camera.position.x += (mouseX * 10 - camera.position.x) * 0.05;
+            camera.position.y += (-mouseY * 10 - camera.position.y) * 0.05;
+            camera.lookAt(scene.position);
+            renderer.render(scene, camera);
+        }
+        animateThreeJS();
+
+        // --- 3. AUTH MODAL LOGIC & ANIMATIONS ---
+        function toggleAuthModal() {
+            document.getElementById('auth-modal').classList.toggle('active');
+        }
+
+        const pContainer = document.getElementById('particles-container');
+        for (let i = 0; i < 18; i++) {
+            const p = document.createElement('div');
+            p.className = 'particle';
+            p.style.cssText = `left: ${Math.random()*100}%; --dx: ${(Math.random()-0.5)*120}px; animation-delay: ${Math.random()*12}s; animation-duration: ${8 + Math.random()*10}s; opacity: 0; width: ${Math.random()<0.3 ? 3 : 2}px; height: ${Math.random()<0.3 ? 3 : 2}px; background: ${Math.random()<0.5 ? '#00ffc8' : '#a855f7'};`;
+            pContainer.appendChild(p);
+        }
+
+        const sfCanvas = document.getElementById('starfield');
+        const ctx = sfCanvas.getContext('2d');
+        sfCanvas.width = window.innerWidth; sfCanvas.height = window.innerHeight;
+
+        const stars = Array.from({length: 140}, () => ({ x: Math.random() * sfCanvas.width, y: Math.random() * sfCanvas.height, r: Math.random() * 1.2, a: Math.random(), s: 0.0003 + Math.random() * 0.0005 }));
+        function drawStars() {
+            ctx.clearRect(0, 0, sfCanvas.width, sfCanvas.height);
+            stars.forEach(st => {
+                st.a += st.s;
+                ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(200,230,255,${((Math.sin(st.a) + 1) / 2) * 0.7})`; ctx.fill();
+            });
+            requestAnimationFrame(drawStars);
+        }
+        drawStars();
+
+        const hexBg = document.querySelector('.hex-bg');
+        let curX = 0, curY = 0, tgX = 0, tgY = 0;
+        document.addEventListener('mousemove', (e) => {
+            tgX = (e.clientX - (window.innerWidth / 2)) / (window.innerWidth / 2);
+            tgY = (e.clientY - (window.innerHeight / 2)) / (window.innerHeight / 2);
+        });
+        function parallaxLoop() {
+            curX += (tgX - curX) * 0.06; curY += (tgY - curY) * 0.06;
+            sfCanvas.style.transform = `translate(${-curX * 28}px, ${-curY * 28}px) scale(1.06)`;
+            hexBg.style.transform = `translate(${-curX * 14}px, ${-curY * 14}px)`;
+            requestAnimationFrame(parallaxLoop);
+        }
+        parallaxLoop();
+
+        function switchTab(tab) {
+            const tabsEl = document.getElementById('tabs'), signinForm = document.getElementById('form-signin'), signupForm = document.getElementById('form-signup'), footer = document.getElementById('auth-footer'), btnSI = document.getElementById('tab-signin'), btnSU = document.getElementById('tab-signup');
+            if (tab === 'signin') {
+                tabsEl.classList.remove('sign-up');
+                signinForm.classList.add('active'); signupForm.classList.remove('active');
+                btnSI.classList.add('active'); btnSU.classList.remove('active');
+                footer.innerHTML = `No account? <a onclick="switchTab('signup')">Create one →</a>`;
+            } else {
+                tabsEl.classList.add('sign-up');
+                signinForm.classList.remove('active'); signupForm.classList.add('active');
+                btnSI.classList.remove('active'); btnSU.classList.add('active');
+                footer.innerHTML = `Already have an account? <a onclick="switchTab('signin')">Sign in →</a>`;
+            }
+        }
+
+        function updateStrength(input, prefix) {
+            const v = input.value; let score = 0;
+            if (v.length >= 8) score++; if (v.length >= 16) score++;
+            if (/[A-Z]/.test(v) && /[0-9]/.test(v)) score++;
+            if (/[^A-Za-z0-9]/.test(v)) score++;
+
+            for (let i = 1; i <= 4; i++) {
+                const seg = document.getElementById(prefix + i);
+                if (seg) {
+                    seg.className = 'strength-seg';
+                    if (i <= score) {
+                        seg.classList.add('filled');
+                        if (score === 4) seg.classList.add('strong');
+                    }
+                }
+            }
+        }
+
+        function btnPulse(btn) {
+            btn.style.transform = 'scale(0.97)';
+            setTimeout(() => btn.style.transform = '', 150);
+        }
+    </script>
+</body>
+</html>
